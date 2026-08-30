@@ -157,6 +157,9 @@ EpubReaderActivity::~EpubReaderActivity() {
     saveProgress(origin.spineIndex, origin.pageNumber, 0);
   }
 
+#if FREEINK_DEVICE_PAPERMONO
+  nextSectionPrefetch.clear();
+#endif
   section.reset();
   if (pendingReadFolderMove && epub) {
     const std::string srcPath = epub->getPath();
@@ -292,6 +295,26 @@ void EpubReaderActivity::showBuildPopup(GfxRenderer& renderer, int& pagesUntilFu
   buildPopupPending = false;
 }
 
+#if FREEINK_DEVICE_PAPERMONO
+bool EpubReaderActivity::adoptNextSectionPrefetch(const int spineIndex) {
+  const ReaderRenderSpec renderSpec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
+  if (auto prefetched = nextSectionPrefetch.take(spineIndex, renderSpec)) {
+    section = std::move(prefetched);
+    return true;
+  }
+  return false;
+}
+
+void EpubReaderActivity::prefetchNextSectionIfNeeded() {
+  if (!epub || !section || section->isBuilding() || buildViewportWidth == 0 || buildViewportHeight == 0) return;
+
+  const ReaderRenderSpec renderSpec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
+  RenderLock lock;
+  nextSectionPrefetch.tryPrefetch(epub, currentSpineIndex + 1, section->currentPage, section->pageCount, renderSpec,
+                                  renderer);
+}
+#endif
+
 void EpubReaderActivity::openDictionaryWordSelect() {
   if (SETTINGS.dictionaryName[0] == '\0') {
     showDictionaryMessage = true;
@@ -353,6 +376,13 @@ void EpubReaderActivity::loop() {
       }
     }
   }
+
+#if FREEINK_DEVICE_PAPERMONO
+  if (!RenderLock::peek() && renderer.hasFrameBuffer() && lastRenderCompleteMs != 0 &&
+      millis() - lastRenderCompleteMs > IDLE_PREWARM_DEBOUNCE_MS) {
+    prefetchNextSectionIfNeeded();
+  }
+#endif
 
   if (section && !section->isBuilding() && section->isPartial() && !RenderLock::peek() && buildViewportWidth > 0 &&
       !partialRebuildStartFailed &&
@@ -1008,7 +1038,11 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
       RenderLock lock;
       nextPageNumber = 0;
       currentSpineIndex++;
+#if FREEINK_DEVICE_PAPERMONO
+      if (!adoptNextSectionPrefetch(currentSpineIndex)) section.reset();
+#else
       section.reset();
+#endif
       lastPageTurnTime = millis();
       return true;
     } else {
@@ -1026,6 +1060,9 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
       nextPageNumber = 0;
       pendingPageJump = std::numeric_limits<uint16_t>::max();
       currentSpineIndex--;
+#if FREEINK_DEVICE_PAPERMONO
+      nextSectionPrefetch.clear();
+#endif
       section.reset();
       lastPageTurnTime = millis();
       return true;
@@ -1040,7 +1077,11 @@ bool EpubReaderActivity::skipPages(int amount) {
     RenderLock lock;
     nextPageNumber = 0;
     currentSpineIndex++;
+#if FREEINK_DEVICE_PAPERMONO
+    if (!adoptNextSectionPrefetch(currentSpineIndex)) section.reset();
+#else
     section.reset();
+#endif
     return true;
   } else {
     if (section->currentPage > 0) {
@@ -1050,6 +1091,9 @@ bool EpubReaderActivity::skipPages(int amount) {
       RenderLock lock;
       nextPageNumber = 0;
       currentSpineIndex--;
+#if FREEINK_DEVICE_PAPERMONO
+      nextSectionPrefetch.clear();
+#endif
       section.reset();
       return true;
     }

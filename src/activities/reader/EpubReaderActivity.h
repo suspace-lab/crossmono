@@ -13,6 +13,7 @@
 #include "EpubReaderMenuActivity.h"
 #include "ProgressMapper.h"
 #include "ReaderActivity.h"
+#include "ReaderSectionPrefetch.h"
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
 
@@ -45,6 +46,9 @@ class EpubReaderActivity final : public ReaderActivity {
   bool currentPageBookmarked = false;
   int idlePrewarmSpine = -1;
   int idlePrewarmPage = -1;
+#if FREEINK_DEVICE_PAPERMONO
+  ReaderSectionPrefetch nextSectionPrefetch;
+#endif
   unsigned long lastRenderCompleteMs = 0;
   bool bookmarkRemoved = false;
   std::vector<BookmarkEntry> cachedBookmarks;
@@ -115,6 +119,10 @@ class EpubReaderActivity final : public ReaderActivity {
   static constexpr unsigned long BUILD_POPUP_DEADLINE_MS = 1000;
   bool buildPopupPending = false;
   void showBuildPopup(GfxRenderer& renderer, int& pagesUntilFullRefresh);
+#if FREEINK_DEVICE_PAPERMONO
+  void prefetchNextSectionIfNeeded();
+  bool adoptNextSectionPrefetch(int spineIndex);
+#endif
   bool applyDeferredReposition();
   void clearDeferredReposition();
   void rememberCurrentContentOffset();
