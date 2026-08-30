@@ -24,7 +24,7 @@ constexpr uint8_t CACHE_VERSION = 4;          // Increment when cache format cha
 }  // namespace
 
 bool TxtReaderActivity::loadBook() {
-  txt = makeUniqueNoThrow<Txt>(bookPath, "/.crosspoint");
+  txt = makeUniqueNoThrow<Txt>(contentPath, "/.crosspoint");
   if (!txt) {
     LOG_ERR("TRS", "Failed to allocate TXT object");
     return false;
@@ -338,7 +338,7 @@ void TxtReaderActivity::renderStatusBar() const {
   const float progress = totalPages > 0 ? (currentPage + 1) * 100.0f / totalPages : 0;
   std::string title;
   if (SETTINGS.statusBarSpec().showsTitle()) {
-    title = txt->getTitle();
+    title = getBookTitle();
   }
   GUI.drawStatusBar(renderer, progress, currentPage + 1, totalPages, title);
 }
@@ -529,7 +529,7 @@ ScreenshotInfo TxtReaderActivity::getScreenshotInfo() const {
   ScreenshotInfo info;
   info.readerType = ScreenshotInfo::ReaderType::Txt;
   if (txt) {
-    const std::string t = txt->getTitle();
+    const std::string t = getBookTitle();
     snprintf(info.title, sizeof(info.title), "%s", t.c_str());
   }
   info.currentPage = currentPage + 1;

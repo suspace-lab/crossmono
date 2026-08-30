@@ -171,6 +171,26 @@ bool hasXtcExtension(std::string_view fileName) {
 
 bool hasTxtExtension(std::string_view fileName) { return checkFileExtension(fileName, ".txt"); }
 
+uint32_t stablePathHash(const std::string_view path) {
+  uint32_t hash = 2166136261u;  // FNV-1a offset basis
+  for (const unsigned char byte : path) {
+    hash ^= byte;
+    hash *= 16777619u;  // FNV-1a prime
+  }
+  return hash;
+}
+
+bool isManagedBookManifest(std::string_view fileName) {
+  constexpr std::string_view manifestName = "book.json";
+  const size_t slash = fileName.find_last_of('/');
+  const std::string_view baseName = slash == std::string_view::npos ? fileName : fileName.substr(slash + 1);
+  if (baseName.size() != manifestName.size()) return false;
+  for (size_t i = 0; i < manifestName.size(); i++) {
+    if (tolower(static_cast<unsigned char>(baseName[i])) != manifestName[i]) return false;
+  }
+  return true;
+}
+
 bool hasMarkdownExtension(std::string_view fileName) { return checkFileExtension(fileName, ".md"); }
 
 bool hasCssExtension(std::string_view fileName) { return checkFileExtension(fileName, ".css"); }

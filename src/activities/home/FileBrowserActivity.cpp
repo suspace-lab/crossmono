@@ -10,6 +10,7 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "activities/reader/ManagedBookAdapter.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -34,6 +35,8 @@ FileBrowserActivity::FileBrowserActivity(GfxRenderer& renderer, MappedInputManag
 
 void FileBrowserActivity::loadFiles() {
   files.clear();
+  managedBookRows.clear();
+  managedBookRows.reserve(16);
 
   auto root = Storage.open(basepath.c_str());
   if (!root || !root.isDirectory()) {
@@ -59,7 +62,18 @@ void FileBrowserActivity::loadFiles() {
     }
 
     if (isDirectory) {
-      files.emplace_back(std::string(fileNameBuffer.get()) + "/");
+      std::string entry = std::string(fileNameBuffer.get()) + "/";
+      files.emplace_back(entry);
+      if (mode == Mode::Books && basepath == "/managed-books") {
+        const std::string manifestPath = basepath + "/" + fileNameBuffer.get() + "/book.json";
+        ManagedBookDescriptor descriptor;
+        if (ManagedBookAdapter::readMetadata(manifestPath, descriptor)) {
+          managedBookRows.push_back({.entry = std::move(entry),
+                                     .manifestPath = manifestPath,
+                                     .title = std::move(descriptor.title),
+                                     .author = std::move(descriptor.author)});
+        }
+      }
     } else {
       std::string_view filename{fileNameBuffer.get()};
       if (mode == Mode::PickFirmware) {
@@ -69,7 +83,8 @@ void FileBrowserActivity::loadFiles() {
         }
       } else if (FsHelpers::hasEpubExtension(filename) || FsHelpers::hasXtcExtension(filename) ||
                  FsHelpers::hasTxtExtension(filename) || FsHelpers::hasMarkdownExtension(filename) ||
-                 FsHelpers::hasBmpExtension(filename) || FsHelpers::hasPngExtension(filename)) {
+                 FsHelpers::hasBmpExtension(filename) || FsHelpers::hasPngExtension(filename) ||
+                 FsHelpers::isManagedBookManifest(filename)) {
         files.emplace_back(filename);
       }
     }
@@ -90,12 +105,13 @@ void FileBrowserActivity::rebuildRowItems() {
   rowItems.clear();
   rowItems.reserve(files.size());
   for (size_t i = 0; i < files.size(); i++) {
-    rowNames[i] = getFileName(files[i]);
-    rowExtensions[i] = getFileExtension(files[i]);
+    const ManagedBookRow* managedBook = findManagedBook(files[i]);
+    rowNames[i] = managedBook ? managedBook->title : getFileName(files[i]);
+    rowExtensions[i] = managedBook ? managedBook->author : getFileExtension(files[i]);
     fui::ListItem item;
     item.label = rowNames[i].c_str();
     if (!rowExtensions[i].empty()) item.value = rowExtensions[i].c_str();
-    item.icon = listIconFor(UITheme::getFileIcon(files[i]));
+    item.icon = listIconFor(UITheme::getFileIcon(managedBook ? "book.epub" : files[i]));
     item.actionValue = static_cast<int16_t>(i);
     rowItems.push_back(item);
   }
@@ -150,6 +166,7 @@ void FileBrowserActivity::onEnter() {
 void FileBrowserActivity::onExit() {
   Activity::onExit();
   files.clear();
+  managedBookRows.clear();
   rowNames.clear();
   rowExtensions.clear();
   rowItems.clear();
@@ -260,6 +277,8 @@ void FileBrowserActivity::activateSelected(const bool forceDelete) {
   if (nav.selected < 0 || nav.selected >= listCount()) return;
 
   const std::string& entry = files[nav.selected];
+  const ManagedBookRow* managedBook = findManagedBook(entry);
+  const std::string managedManifest = managedBook ? managedBook->manifestPath : "";
   bool isDirectory = (entry.back() == '/');
 
   // Firmware picker: select file -> return path; navigate into directories normally.
@@ -306,9 +325,11 @@ void FileBrowserActivity::activateSelected(const bool forceDelete) {
       }
     };
 
+    const std::string& displayName = managedBook ? managedBook->title : entry;
     std::string heading = tr(STR_DELETE) + std::string("? ");
 
-    startActivityForResult(std::make_unique<ConfirmationActivity>(renderer, mappedInput, heading, entry), handler);
+    startActivityForResult(std::make_unique<ConfirmationActivity>(renderer, mappedInput, heading, displayName),
+                           handler);
     return;
   } else {
     // --- SHORT PRESS ACTION: OPEN/NAVIGATE ---
@@ -318,7 +339,10 @@ void FileBrowserActivity::activateSelected(const bool forceDelete) {
     RenderLock lock(*this);
     if (basepath.back() != '/') basepath += "/";
 
-    if (isDirectory) {
+    if (!managedManifest.empty()) {
+      lock.unlock();
+      onSelectBook(managedManifest);
+    } else if (isDirectory) {
       basepath += entry.substr(0, entry.length() - 1);
       loadFiles();
       nav.selected = 0;
@@ -332,6 +356,13 @@ void FileBrowserActivity::activateSelected(const bool forceDelete) {
     }
   }
   return;
+}
+
+const FileBrowserActivity::ManagedBookRow* FileBrowserActivity::findManagedBook(const std::string& entry) const {
+  for (const auto& managedBook : managedBookRows) {
+    if (managedBook.entry == entry) return &managedBook;
+  }
+  return nullptr;
 }
 
 bool FileBrowserActivity::handleCustomInput() {

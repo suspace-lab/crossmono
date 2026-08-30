@@ -9,8 +9,17 @@
 #include "CrossPointSettings.h"
 #include "ReaderActivity.h"
 
+struct TxtReaderSource {
+  std::string contentPath;
+  std::string title;
+  std::string author;
+};
+
 class TxtReaderActivity final : public ReaderActivity {
   std::unique_ptr<Txt> txt;
+  std::string contentPath;
+  std::string titleOverride;
+  std::string authorOverride;
 
   int currentPage = 0;
   int totalPages = 1;
@@ -43,13 +52,21 @@ class TxtReaderActivity final : public ReaderActivity {
   void renderStatusBar() const;
 
   bool loadBook() override;
-  std::string getBookTitle() const override { return txt ? txt->getTitle() : ""; }
+  std::string getBookTitle() const override { return titleOverride.empty() && txt ? txt->getTitle() : titleOverride; }
+  std::string getBookAuthor() const override { return authorOverride; }
   void renderBook() override;
 
  public:
   explicit TxtReaderActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string bookPath,
                              bool allowFastInitialRefresh)
-      : ReaderActivity("TxtReader", renderer, mappedInput, std::move(bookPath), allowFastInitialRefresh) {}
+      : ReaderActivity("TxtReader", renderer, mappedInput, bookPath, allowFastInitialRefresh),
+        contentPath(std::move(bookPath)) {}
+  TxtReaderActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string bookPath,
+                    TxtReaderSource source, bool allowFastInitialRefresh)
+      : ReaderActivity("TxtReader", renderer, mappedInput, std::move(bookPath), allowFastInitialRefresh),
+        contentPath(std::move(source.contentPath)),
+        titleOverride(std::move(source.title)),
+        authorOverride(std::move(source.author)) {}
   ~TxtReaderActivity() override = default;
 
   bool pageTurn(bool isForward) override;

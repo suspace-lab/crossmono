@@ -9,6 +9,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "EpubReaderActivity.h"
+#include "ManagedBookAdapter.h"
 #include "ReaderUtils.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
@@ -30,6 +31,13 @@ std::unique_ptr<ReaderActivity> ReaderActivity::create(GfxRenderer& renderer, Ma
   std::unique_ptr<ReaderActivity> activity;
   if (FsHelpers::hasXtcExtension(path)) {
     activity = makeUniqueNoThrow<XtcReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
+  } else if (FsHelpers::isManagedBookManifest(path)) {
+    ManagedBookSource managedSource;
+    if (!ManagedBookAdapter::materialize(path, managedSource)) return nullptr;
+    TxtReaderSource source{std::move(managedSource.contentPath), std::move(managedSource.title),
+                           std::move(managedSource.author)};
+    activity = makeUniqueNoThrow<TxtReaderActivity>(renderer, mappedInput, std::move(path), std::move(source),
+                                                    allowFastInitialRefresh);
   } else if (FsHelpers::hasTxtExtension(path) || FsHelpers::hasMarkdownExtension(path)) {
     activity = makeUniqueNoThrow<TxtReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
   } else {

@@ -6,9 +6,10 @@
 
 Txt::Txt(std::string path, std::string cacheBasePath)
     : filepath(std::move(path)), cacheBasePath(std::move(cacheBasePath)) {
-  // Generate cache path from file path hash
-  const size_t hash = std::hash<std::string>{}(filepath);
-  cachePath = this->cacheBasePath + "/txt_" + std::to_string(hash);
+  // Generate a deterministic cache path. A standard-library hash is not a
+  // persistent format: its value may change with the toolchain or firmware.
+  const uint32_t hash = FsHelpers::stablePathHash(filepath);
+  cachePath = this->cacheBasePath + "/txt_v1_" + std::to_string(hash);
 }
 
 bool Txt::load() {

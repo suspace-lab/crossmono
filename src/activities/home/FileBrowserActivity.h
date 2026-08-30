@@ -15,11 +15,19 @@ class FileBrowserActivity final : public UiListActivity {
   // Deletion
   bool removeDirFile(const std::string& fullPath);
 
+  struct ManagedBookRow {
+    std::string entry;
+    std::string manifestPath;
+    std::string title;
+    std::string author;
+  };
+
   Mode mode = Mode::Books;
 
   // Files state
   std::string basepath = "/";
   std::vector<std::string> files;
+  std::vector<ManagedBookRow> managedBookRows;
   std::unique_ptr<char[]> fileNameBuffer;
 
   // Per-row render buffers, derived from `files` and rebuilt only when it
@@ -56,6 +64,7 @@ class FileBrowserActivity final : public UiListActivity {
 
   // Data loading
   void loadFiles();
+  const ManagedBookRow* findManagedBook(const std::string& entry) const;
   size_t findEntry(const std::string& name) const;
 
  public:

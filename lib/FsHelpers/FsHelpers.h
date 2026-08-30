@@ -1,6 +1,7 @@
 #pragma once
 #include <WString.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -60,6 +61,13 @@ bool hasTxtExtension(std::string_view fileName);
 inline bool hasTxtExtension(const String& fileName) {
   return hasTxtExtension(std::string_view{fileName.c_str(), fileName.length()});
 }
+
+// Deterministic 32-bit key for persistent paths. std::hash is not required to
+// remain stable across standard-library or firmware builds.
+uint32_t stablePathHash(std::string_view path);
+
+// Check for the Managed Book metadata entry file (book.json, case-insensitive).
+bool isManagedBookManifest(std::string_view fileName);
 
 // Check for .md extension (case-insensitive)
 bool hasMarkdownExtension(std::string_view fileName);
