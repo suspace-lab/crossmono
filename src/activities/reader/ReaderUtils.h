@@ -80,21 +80,29 @@ inline TouchPageTurn detectTouchPageTurn(GfxRenderer& renderer, const MappedInpu
     return result;
   }
 
-  if (SETTINGS.touchReaderControls == CrossPointSettings::TOUCH_READER_SWIPE) {
-    // Horizontal swipes turn pages; taps remain free for the centered reader-menu
-    // zone. A slow swipe never becomes a long-press chapter skip.
+  const bool swipeEnabled = SETTINGS.touchReaderControls == CrossPointSettings::TOUCH_READER_SWIPE ||
+                            SETTINGS.touchReaderControls == CrossPointSettings::TOUCH_READER_TAP_AND_SWIPE;
+  if (swipeEnabled) {
+    // Horizontal swipes turn pages. Combined mode falls through to the tap
+    // zones when the completed contact was not a swipe.
     const auto dir = input.wasSwipe();
     if (dir == MappedInputManager::SwipeDir::Left) {
       result.next = true;
     } else if (dir == MappedInputManager::SwipeDir::Right) {
       result.prev = true;
     }
-    return result;
+    if (result.prev || result.next || SETTINGS.touchReaderControls == CrossPointSettings::TOUCH_READER_SWIPE) {
+      return result;
+    }
   }
 
   int x = 0;
   int y = 0;
-  if (!input.wasScreenTapped(x, y)) {
+  const bool pressTriggered = SETTINGS.touchReaderControls == CrossPointSettings::TOUCH_READER_ON ||
+                              SETTINGS.touchReaderControls == CrossPointSettings::TOUCH_READER_INVERTED_TAP;
+  if (pressTriggered) {
+    if (!input.wasScreenTouchPressed(x, y)) return result;
+  } else if (!input.wasScreenTapped(x, y)) {
     return result;
   }
 
@@ -116,7 +124,10 @@ inline TouchPageTurn detectTouchPageTurn(GfxRenderer& renderer, const MappedInpu
     result.next = zone.action == READER_TOUCH_NEXT;
     break;
   }
-  result.heldMs = gpio.lastTouchHeldMs();
+  if (pressTriggered && (result.prev || result.next)) {
+    input.suppressScreenTouchContact();
+  }
+  result.heldMs = pressTriggered ? 0 : gpio.lastTouchHeldMs();
   return result;
 }
 

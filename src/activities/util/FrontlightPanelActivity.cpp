@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <utility>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
@@ -53,8 +54,11 @@ uint8_t percentFromPermille(const int16_t permille) {
 }
 }  // namespace
 
-FrontlightPanelActivity::FrontlightPanelActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : Activity("FrontlightPanel", renderer, mappedInput), UiAppHost(renderer) {}
+FrontlightPanelActivity::FrontlightPanelActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                                 const bool readerMenuAvailable)
+    : Activity("FrontlightPanel", renderer, mappedInput),
+      UiAppHost(renderer),
+      readerMenuAvailable(readerMenuAvailable) {}
 
 void FrontlightPanelActivity::onEnter() {
   Activity::onEnter();
@@ -179,6 +183,11 @@ void FrontlightPanelActivity::runTile(const int idx) {
       SETTINGS.saveToFile();
       requestUpdate();
       break;
+    case 4:  // Return to the reader, then open its toolbar menu.
+      if (readerMenuAvailable) {
+        finishWithResult(false);
+      }
+      break;
     default:
       break;
   }
@@ -216,7 +225,14 @@ void FrontlightPanelActivity::toggleLight() {
   requestUpdate();
 }
 
-void FrontlightPanelActivity::close() { finish(); }
+void FrontlightPanelActivity::finishWithResult(const bool cancelled) {
+  ActivityResult result;
+  result.isCancelled = cancelled;
+  setResult(std::move(result));
+  finish();
+}
+
+void FrontlightPanelActivity::close() { finishWithResult(true); }
 
 bool FrontlightPanelActivity::handleHomeGesture() {
   close();
@@ -276,7 +292,7 @@ int FrontlightPanelActivity::computePanelBottom() const {
   }
   // Tiles are touch targets, so a buttons-only board gets no grid and the
   // sheet is exactly the frontlight controls.
-  const int tileCount = mappedInput.hasTouch() ? kTileCount : 0;
+  const int tileCount = mappedInput.hasTouch() ? kTileCount + (readerMenuAvailable ? 1 : 0) : 0;
   y += fui::tileGridHeight(static_cast<uint16_t>(tileCount), kTileCols, kTileHeight, kTileGap);
   // The sheet's grabber band: content margin + grabber + air to the edge.
   // buildPanelScreen() feeds the same theme spacings into SheetProps.
@@ -369,20 +385,22 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
     snprintf(touchLabel, sizeof(touchLabel), "%s %s", tr(STR_TOUCH_TOGGLE),
              I18N.get(touchOn ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF));
 
-    const char* labels[kTileCount] = {tr(STR_NIGHT_MODE), tr(STR_FORCE_REFRESH), orientLabel, touchLabel};
-    const fui::State states[kTileCount] = {SETTINGS.screenInverted ? fui::StateChecked : fui::StateNormal,
-                                           fui::StateNormal, fui::StateNormal,
-                                           // Filled when touch reader controls are OFF — the non-default,
-                                           // attention-worthy state.
-                                           touchOn ? fui::StateNormal : fui::StateChecked};
+    const int tileCount = kTileCount + (readerMenuAvailable ? 1 : 0);
+    const char* labels[kTileCapacity] = {tr(STR_NIGHT_MODE), tr(STR_FORCE_REFRESH), orientLabel, touchLabel,
+                                         tr(STR_READER_MENU)};
+    const fui::State states[kTileCapacity] = {SETTINGS.screenInverted ? fui::StateChecked : fui::StateNormal,
+                                              fui::StateNormal, fui::StateNormal,
+                                              // Filled when touch reader controls are OFF — the non-default,
+                                              // attention-worthy state.
+                                              touchOn ? fui::StateNormal : fui::StateChecked, fui::StateNormal};
 
-    for (int id = 0; id < kTileCount; ++id) {
+    for (int id = 0; id < tileCount; ++id) {
       gridItems[id].label = labels[id];
       gridItems[id].value = static_cast<int16_t>(id);
       gridItems[id].state = states[id];
     }
     gridProps.items = gridItems;
-    gridProps.count = static_cast<uint16_t>(kTileCount);
+    gridProps.count = static_cast<uint16_t>(tileCount);
     gridProps.action = ACTION_TILE;
     gridProps.tileHeight = kTileHeight;
     gridProps.gap = kTileGap;

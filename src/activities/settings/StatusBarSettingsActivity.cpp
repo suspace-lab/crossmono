@@ -1,5 +1,6 @@
 #include "StatusBarSettingsActivity.h"
 
+#include <BoardConfig.h>
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <I18n.h>
@@ -93,7 +94,8 @@ StatusBarSettingsActivity::StatusBarSettingsActivity(GfxRenderer& renderer, Mapp
 void StatusBarSettingsActivity::onEnter() {
   UiListActivity::onEnter();
 
-  visibleItemCount = halClock.isAvailable() ? FULL_MENU_ITEMS : BASE_MENU_ITEMS;
+  const bool paperMono = BoardConfig::isPaperMono();
+  const int naturalItemCount = halClock.isAvailable() ? FULL_MENU_ITEMS : BASE_MENU_ITEMS;
 
   // Clamp statusBarProgressBar and statusBarTitle in case of corrupt/migrated data
   if (SETTINGS.statusBarProgressBar >= PROGRESS_BAR_ITEMS) {
@@ -126,9 +128,16 @@ void StatusBarSettingsActivity::onEnter() {
 
   // Labels never change (unlike the values, which track live SETTINGS
   // state), so they're set once here rather than every buildScreen() call.
-  for (int i = 0; i < visibleItemCount; i++) {
-    rowItems_[i].label = I18N.get(menuNames[i]);
-    rowItems_[i].actionValue = static_cast<int16_t>(i);
+  // Keep unsupported Paper Mono rows out of the UI while retaining their raw
+  // persisted values for cross-device settings migration.
+  visibleItemCount = 0;
+  for (int item = 0; item < naturalItemCount && visibleItemCount < MAX_STATUS_BAR_ITEMS; ++item) {
+    if (paperMono && item == ITEM_CHAPTER_PAGE_COUNT) continue;
+
+    visibleMenuItems_[visibleItemCount] = item;
+    rowItems_[visibleItemCount].label = I18N.get(menuNames[item]);
+    rowItems_[visibleItemCount].actionValue = static_cast<int16_t>(visibleItemCount);
+    ++visibleItemCount;
   }
 }
 
@@ -137,7 +146,7 @@ bool StatusBarSettingsActivity::handleCustomInput() {
 }
 
 void StatusBarSettingsActivity::activateIndex(const int index) {
-  if (optionPopup.isActive()) return;
+  if (optionPopup.isActive() || index < 0 || index >= visibleItemCount) return;
   nav.selected = index;
   // Activation opens a popup/sub-activity or repaints a new value; a lingering
   // flash would gray an unrelated row.
@@ -147,7 +156,9 @@ void StatusBarSettingsActivity::activateIndex(const int index) {
 }
 
 void StatusBarSettingsActivity::handleSelection() {
-  switch (nav.selected) {
+  if (nav.selected < 0 || nav.selected >= visibleItemCount) return;
+
+  switch (visibleMenuItems_[nav.selected]) {
     case ITEM_CHAPTER_PAGE_COUNT:
       SETTINGS.statusBarChapterPageCount = (SETTINGS.statusBarChapterPageCount + 1) % 2;
       break;
@@ -185,7 +196,17 @@ void StatusBarSettingsActivity::handleSelection() {
                        });
       return;
     case ITEM_CLOCK:
-      SETTINGS.statusBarClock = (SETTINGS.statusBarClock + 1) % STATUS_BAR_CLOCK_ITEMS;
+      if (BoardConfig::isPaperMono()) {
+        // UITheme maps persisted HIDE to the right lane on Paper Mono. Do not
+        // expose that unsupported choice, but leave the raw value untouched
+        // until the user explicitly changes this setting.
+        SETTINGS.statusBarClock =
+            SETTINGS.statusBarClock == CrossPointSettings::STATUS_BAR_CLOCK_MODE::STATUS_BAR_CLOCK_LEFT
+                ? CrossPointSettings::STATUS_BAR_CLOCK_MODE::STATUS_BAR_CLOCK_RIGHT
+                : CrossPointSettings::STATUS_BAR_CLOCK_MODE::STATUS_BAR_CLOCK_LEFT;
+      } else {
+        SETTINGS.statusBarClock = (SETTINGS.statusBarClock + 1) % STATUS_BAR_CLOCK_ITEMS;
+      }
       break;
     case ITEM_CLOCK_FORMAT:
       SETTINGS.clockFormat = (SETTINGS.clockFormat + 1) % CLOCK_FORMAT_ITEMS;
@@ -204,7 +225,9 @@ void StatusBarSettingsActivity::handleSelection() {
 }
 
 std::string StatusBarSettingsActivity::rowValueText(const int index) {
-  switch (index) {
+  if (index < 0 || index >= visibleItemCount) return tr(STR_HIDE);
+
+  switch (visibleMenuItems_[index]) {
     case ITEM_CHAPTER_PAGE_COUNT:
       return SETTINGS.statusBarChapterPageCount ? tr(STR_SHOW) : tr(STR_HIDE);
     case ITEM_BOOK_PROGRESS_PERCENTAGE:
@@ -220,6 +243,10 @@ std::string StatusBarSettingsActivity::rowValueText(const int index) {
     case ITEM_XTC_STATUS_BAR:
       return I18N.get(xtcStatusBarNames[SETTINGS.xtcStatusBarMode]);
     case ITEM_CLOCK:
+      if (BoardConfig::isPaperMono() &&
+          SETTINGS.statusBarClock == CrossPointSettings::STATUS_BAR_CLOCK_MODE::STATUS_BAR_CLOCK_HIDE) {
+        return I18N.get(statusBarClockNames[CrossPointSettings::STATUS_BAR_CLOCK_MODE::STATUS_BAR_CLOCK_RIGHT]);
+      }
       return I18N.get(statusBarClockNames[SETTINGS.statusBarClock]);
     case ITEM_CLOCK_FORMAT: {
       const uint8_t fmt = SETTINGS.clockFormat < CLOCK_FORMAT_ITEMS ? SETTINGS.clockFormat : 0;

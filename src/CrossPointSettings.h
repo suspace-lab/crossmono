@@ -183,6 +183,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     TOUCH_READER_ON = 1,
     TOUCH_READER_SWIPE = 2,
     TOUCH_READER_INVERTED_TAP = 3,
+    TOUCH_READER_TAP_AND_SWIPE = 4,
     TOUCH_READER_CONTROLS_COUNT
   };
 
@@ -345,8 +346,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // offering a size nothing renders at. Both fields are persisted in one write.
   void clearSdFontFamily();
 
-  // Resolved status-bar composition. Consumers read the spec; only settings
-  // editors read the raw fields.
+  // Raw persisted status-bar composition. UITheme resolves board capabilities
+  // for UI consumers without rewriting these settings.
   //
   // Deliberately NOT built under storeMutex: every field it reads is a single
   // byte, so a concurrent settings write can never produce a corrupt value —

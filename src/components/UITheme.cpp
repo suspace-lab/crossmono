@@ -1,5 +1,6 @@
 #include "UITheme.h"
 
+#include <BoardConfig.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
@@ -126,9 +127,23 @@ UIIcon UITheme::getFileIcon(const std::string& filename) {
   return File;
 }
 
+CrossPointSettings::StatusBarSpec UITheme::getStatusBarSpec() {
+  auto spec = SETTINGS.statusBarSpec();
+  if (BoardConfig::isPaperMono()) {
+    // Paper Mono has no useful chapter/page lane in its compact reader chrome;
+    // reserve a clock lane when the persisted setting would otherwise leave
+    // the status bar empty. This is a UI capability, not a settings rewrite.
+    spec.showChapterPageCount = false;
+    if (spec.clockMode == CrossPointSettings::STATUS_BAR_CLOCK_HIDE) {
+      spec.clockMode = CrossPointSettings::STATUS_BAR_CLOCK_RIGHT;
+    }
+  }
+  return spec;
+}
+
 int UITheme::getStatusBarHeight() {
   const ThemeMetrics metrics = UITheme::getInstance().getMetrics();
-  const auto sb = SETTINGS.statusBarSpec();
+  const auto sb = getStatusBarSpec();
 
   // Layout reservation is hardware-agnostic: pass clockAvailable=true so the
   // reserved height does not depend on whether an RTC is present.
@@ -138,7 +153,7 @@ int UITheme::getStatusBarHeight() {
 
 int UITheme::getProgressBarHeight() {
   const ThemeMetrics metrics = UITheme::getInstance().getMetrics();
-  const auto sb = SETTINGS.statusBarSpec();
+  const auto sb = getStatusBarSpec();
   return sb.showsProgressBar() ? (sb.progressBarHeightPx + metrics.progressBarMarginTop) : 0;
 }
 

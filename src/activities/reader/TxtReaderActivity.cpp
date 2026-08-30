@@ -337,7 +337,7 @@ void TxtReaderActivity::renderPage(GfxRenderer& renderer) {
 void TxtReaderActivity::renderStatusBar() const {
   const float progress = totalPages > 0 ? (currentPage + 1) * 100.0f / totalPages : 0;
   std::string title;
-  if (SETTINGS.statusBarSpec().showsTitle()) {
+  if (UITheme::getStatusBarSpec().showsTitle()) {
     title = getBookTitle();
   }
   GUI.drawStatusBar(renderer, progress, currentPage + 1, totalPages, title);

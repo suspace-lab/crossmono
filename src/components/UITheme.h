@@ -33,6 +33,9 @@ class UITheme {
   void setTheme(CrossPointSettings::UI_THEME type);
   static std::string getCoverThumbPath(std::string coverBmpPath, int coverHeight);
   static UIIcon getFileIcon(const std::string& filename);
+  // Resolve persisted status-bar preferences against board capabilities at the
+  // UI boundary; settings storage remains a raw user preference snapshot.
+  static CrossPointSettings::StatusBarSpec getStatusBarSpec();
   static int getStatusBarHeight();
   static int getProgressBarHeight();
 

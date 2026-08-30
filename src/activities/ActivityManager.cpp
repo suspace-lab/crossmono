@@ -110,7 +110,13 @@ void ActivityManager::loop() {
       int ty = 0;
       statusBarTap = mappedInput.wasScreenTapped(tx, ty) && ty < 44;
     }
-    if (currentActivity->name != "FrontlightPanel" && (statusBarTap || mappedInput.wasLightPanelGesture())) {
+    // Paper Mono readers own the top-edge gesture so they can expose the
+    // reader toolbar through the control center without a reader-specific
+    // Activity virtual or result type. Other activities retain the global
+    // control-center path.
+    const bool readerOwnsLightPanel = BoardConfig::isPaperMono() && currentActivity->name == "EpubReader";
+    if (currentActivity->name != "FrontlightPanel" && !readerOwnsLightPanel &&
+        (statusBarTap || mappedInput.wasLightPanelGesture())) {
       pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
       return;
     }

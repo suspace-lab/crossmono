@@ -1,5 +1,6 @@
 #include "EpubReaderActivity.h"
 
+#include <BoardConfig.h>
 #include <Epub/Page.h>
 #include <Epub/blocks/TextBlock.h>
 #include <FontCacheManager.h>
@@ -39,6 +40,7 @@
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
 #include "activities/settings/TextSettingsActivity.h"
+#include "activities/util/FrontlightPanelActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/BookmarkUtil.h"
@@ -281,6 +283,21 @@ void EpubReaderActivity::openReaderMenu() {
                          });
 }
 
+void EpubReaderActivity::openPaperMonoControlCenter() {
+  auto panel = makeUniqueNoThrow<FrontlightPanelActivity>(renderer, mappedInput, true);
+  if (!panel) {
+    LOG_ERR("ERS", "OOM: Paper Mono control center");
+    return;
+  }
+  startActivityForResult(std::move(panel), [this](const ActivityResult& result) {
+    if (!result.isCancelled) {
+      openReaderMenu();
+    } else {
+      requestUpdate();
+    }
+  });
+}
+
 bool EpubReaderActivity::buildTickHeapGate() {
   const size_t freeHeap = ESP.getFreeHeap();
   const size_t maxBlock = ESP.getMaxAllocHeap();
@@ -349,6 +366,14 @@ void EpubReaderActivity::loop() {
   if (appliedOrientation != SETTINGS.orientation) {
     applyOrientation(SETTINGS.orientation);
     requestUpdate();
+    return;
+  }
+
+  // Paper Mono uses the top-edge down-swipe for its light/control center. Keep
+  // that board capability outside the persisted reader-menu preference; the
+  // control center's reader-menu tile then enters the existing toolbar.
+  if (BoardConfig::isPaperMono() && overlay == Overlay::None && mappedInput.wasLightPanelGesture()) {
+    openPaperMonoControlCenter();
     return;
   }
 
@@ -1720,7 +1745,7 @@ void EpubReaderActivity::renderStatusBar() const {
 
   std::string title;
   int textYOffset = 0;
-  const auto sb = SETTINGS.statusBarSpec();
+  const auto sb = UITheme::getStatusBarSpec();
 
   if (automaticPageTurnActive) {
     title = tr(STR_AUTO_TURN_ENABLED) + std::to_string(60 * 1000 / pageTurnDuration);
@@ -1761,7 +1786,7 @@ static_assert(std::size(kAlignIds) == CrossPointSettings::PARAGRAPH_ALIGNMENT_CO
 }  // namespace
 
 bool EpubReaderActivity::usesToolbarMenu() const {
-  return SETTINGS.readerMenuStyle == CrossPointSettings::READER_MENU_TOOLBAR;
+  return BoardConfig::isPaperMono() || SETTINGS.readerMenuStyle == CrossPointSettings::READER_MENU_TOOLBAR;
 }
 
 std::string EpubReaderActivity::currentChapterTitle() const {

@@ -19,7 +19,9 @@ class StatusBarSettingsActivity final : public UiListActivity {
  private:
   OptionPopup optionPopup;
 
-  // Decided in onEnter() based on halClock.isAvailable() so clock entries are hidden on X4.
+  // Decided in onEnter() based on device capabilities. The visible index is
+  // intentionally separate from the natural MenuItem order because Paper Mono
+  // hides unsupported rows without changing persisted settings.
   int visibleItemCount = 0;
 
   int listCount() const override { return visibleItemCount; }
@@ -38,4 +40,5 @@ class StatusBarSettingsActivity final : public UiListActivity {
   // assigning into the existing strings (no array growth).
   std::string rowValues_[MAX_STATUS_BAR_ITEMS];
   freeink::ui::ListItem rowItems_[MAX_STATUS_BAR_ITEMS]{};
+  int visibleMenuItems_[MAX_STATUS_BAR_ITEMS]{};
 };

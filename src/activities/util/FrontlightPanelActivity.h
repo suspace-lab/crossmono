@@ -9,8 +9,9 @@
 // or a button bound to "Control Center" (iOS Control Center style): a grabber,
 // the frontlight brightness/warmth sliders (on boards with a light), and a grid
 // of quick-setting tiles — night mode, ghost-cleanup refresh, reading
-// orientation, and reader touch controls on/off. The
-// frontlight controls are always there: they are what the panel is for. Pure
+// orientation, reader touch controls on/off, and (when requested) the reader
+// menu. The frontlight controls are always there: they are what the panel is
+// for. Pure
 // 1-bit: no dithered fills, selection reads as a filled tile. The grabber sits
 // along the panel's bottom edge, the edge the sheet is dragged from.
 class FrontlightPanelActivity final : public Activity, private UiAppHost {
@@ -33,11 +34,14 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   // remembered mode, so a Swipe or Inverted Tap user gets their mode back
   // rather than the Tap default. Seeded from the setting in onEnter().
   uint8_t touchModeRestore = CrossPointSettings::TOUCH_READER_ON;
+  const bool readerMenuAvailable;
   int panelBottom = 0;
 
   // Quick-setting tiles, in grid order (2 columns): night mode, refresh,
-  // orientation, touch. Fixed set — shown on touch boards, absent elsewhere.
+  // orientation, touch, and the optional reader menu entry. The grid is shown
+  // on touch boards and is absent elsewhere.
   static constexpr int kTileCount = 4;
+  static constexpr int kTileCapacity = 5;
 
   // fui::SliderRowProps and fui::TileGridProps embed a 324-byte fui::StyleSet,
   // so the props the render path fills in live here instead of on the stack
@@ -47,7 +51,7 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   // constructed default.
   freeink::ui::SliderRowProps rowProps;
   freeink::ui::TileGridProps gridProps;
-  freeink::ui::TileGridItem gridItems[kTileCount];
+  freeink::ui::TileGridItem gridItems[kTileCapacity];
 
   static void panelScreen(UiScreen& screen, void* user);
   static void onBrightnessEvent(const freeink::ui::ActionEvent& event, void* user);
@@ -71,6 +75,7 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   // Copy the panel's live brightness/warmth/lightOn into SETTINGS and save if
   // anything actually changed. onExit() runs it on every way out.
   void persistLightSettings();
+  void finishWithResult(bool cancelled);
   void close();
 
   // One-shot: a tile that rewrote the whole frame (night mode) re-drives it
@@ -80,7 +85,8 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   bool cleanRefreshPending = false;
 
  public:
-  explicit FrontlightPanelActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
+  explicit FrontlightPanelActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                   bool readerMenuAvailable = false);
   void onEnter() override;
   void onExit() override;
   void loop() override;
