@@ -47,6 +47,8 @@ class MappedInputManager {
 #endif
   bool wasPressed(Button button) const;
   bool wasReleased(Button button) const;
+  // One-shot Up+Down chord from DigitalTwoButton boards (currently Paper Mono).
+  bool wasUpDownChordPressed() const;
   // One-shot threshold event while the button is down; consumes its release.
   bool wasLongPressed(Button button, unsigned long thresholdMs) const;
   bool consumeSuppressedRelease() const;
