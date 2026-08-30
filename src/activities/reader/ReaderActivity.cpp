@@ -31,7 +31,7 @@ std::unique_ptr<ReaderActivity> ReaderActivity::create(GfxRenderer& renderer, Ma
   std::unique_ptr<ReaderActivity> activity;
   if (FsHelpers::hasXtcExtension(path)) {
     activity = makeUniqueNoThrow<XtcReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh);
-  } else if (FsHelpers::isManagedBookManifest(path)) {
+  } else if (ManagedBookAdapter::isManagedManifestPath(path)) {
     ManagedBookSource managedSource;
     if (!ManagedBookAdapter::materialize(path, managedSource)) return nullptr;
     TxtReaderSource source{std::move(managedSource.contentPath), std::move(managedSource.title),

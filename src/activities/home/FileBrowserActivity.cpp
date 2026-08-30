@@ -22,6 +22,7 @@ namespace fui = freeink::ui;
 namespace {
 constexpr unsigned long GO_HOME_MS = 1000;
 constexpr size_t NAME_BUFFER_SIZE = 500;
+constexpr size_t MAX_MANAGED_BOOK_ROWS = 64;
 }  // namespace
 
 std::string getFileName(std::string filename);
@@ -36,7 +37,7 @@ FileBrowserActivity::FileBrowserActivity(GfxRenderer& renderer, MappedInputManag
 void FileBrowserActivity::loadFiles() {
   files.clear();
   managedBookRows.clear();
-  managedBookRows.reserve(16);
+  managedBookRows.reserve(MAX_MANAGED_BOOK_ROWS);
 
   auto root = Storage.open(basepath.c_str());
   if (!root || !root.isDirectory()) {
@@ -64,10 +65,11 @@ void FileBrowserActivity::loadFiles() {
     if (isDirectory) {
       std::string entry = std::string(fileNameBuffer.get()) + "/";
       files.emplace_back(entry);
-      if (mode == Mode::Books && basepath == "/managed-books") {
-        const std::string manifestPath = basepath + "/" + fileNameBuffer.get() + "/book.json";
+      if (mode == Mode::Books && basepath == "/managed-books" && managedBookRows.size() < MAX_MANAGED_BOOK_ROWS) {
+        const std::string manifestPath =
+            ManagedBookAdapter::manifestPathForDirectory(basepath + "/" + fileNameBuffer.get());
         ManagedBookDescriptor descriptor;
-        if (ManagedBookAdapter::readMetadata(manifestPath, descriptor)) {
+        if (!manifestPath.empty() && ManagedBookAdapter::readMetadata(manifestPath, descriptor)) {
           managedBookRows.push_back({.entry = std::move(entry),
                                      .manifestPath = manifestPath,
                                      .title = std::move(descriptor.title),
@@ -83,8 +85,7 @@ void FileBrowserActivity::loadFiles() {
         }
       } else if (FsHelpers::hasEpubExtension(filename) || FsHelpers::hasXtcExtension(filename) ||
                  FsHelpers::hasTxtExtension(filename) || FsHelpers::hasMarkdownExtension(filename) ||
-                 FsHelpers::hasBmpExtension(filename) || FsHelpers::hasPngExtension(filename) ||
-                 FsHelpers::isManagedBookManifest(filename)) {
+                 FsHelpers::hasBmpExtension(filename) || FsHelpers::hasPngExtension(filename)) {
         files.emplace_back(filename);
       }
     }
@@ -187,7 +188,15 @@ bool FileBrowserActivity::removeDirFile(const std::string& fullPath) {
     clearBookCache(fullPath);
     return Storage.remove(fullPath.c_str());
   }
+  const std::string managedManifest = ManagedBookAdapter::manifestPathForDirectory(fullPath);
   file.close();
+
+  // Clear both the materialized source and its TXT index/progress before
+  // deleting a Managed Book directory. The source path is validated centrally.
+  if (!managedManifest.empty() && !ManagedBookAdapter::clearDerivedCache(managedManifest)) {
+    LOG_ERR("FileBrowser", "Failed to clear Managed Book cache: %s", managedManifest.c_str());
+    return false;
+  }
 
   if (!fileNameBuffer) {
     LOG_ERR("FileBrowser", "fileNameBuffer not allocated");

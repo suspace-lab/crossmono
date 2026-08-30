@@ -66,9 +66,6 @@ inline bool hasTxtExtension(const String& fileName) {
 // remain stable across standard-library or firmware builds.
 uint32_t stablePathHash(std::string_view path);
 
-// Check for the Managed Book metadata entry file (book.json, case-insensitive).
-bool isManagedBookManifest(std::string_view fileName);
-
 // Check for .md extension (case-insensitive)
 bool hasMarkdownExtension(std::string_view fileName);
 
