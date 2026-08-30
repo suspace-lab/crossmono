@@ -10,6 +10,15 @@
 // from the caller. Taking the viewport as arguments is what keeps a spec from
 // existing in a half-filled state — the 0 defaults below are a last-resort
 // backstop (a 0x0 viewport lays out nothing), not an invitation to omit it.
+struct ReaderRenderOptions {
+  bool extraParagraphSpacing = false;
+  bool hyphenationEnabled = false;
+  bool focusReadingEnabled = false;
+  bool boldTextEnabled = false;
+
+  constexpr bool operator==(const ReaderRenderOptions&) const = default;
+};
+
 struct ReaderRenderSpec {
   int fontId = 0;
   float lineCompression = 1.0f;
@@ -21,4 +30,14 @@ struct ReaderRenderSpec {
   bool embeddedStyle = true;
   uint8_t imageRendering = 0;
   bool focusReadingEnabled = false;
+  bool boldTextEnabled = false;
+
+  constexpr ReaderRenderOptions textOptions() const {
+    return {.extraParagraphSpacing = extraParagraphSpacing,
+            .hyphenationEnabled = hyphenationEnabled,
+            .focusReadingEnabled = focusReadingEnabled,
+            .boldTextEnabled = boldTextEnabled};
+  }
+
+  constexpr bool operator==(const ReaderRenderSpec&) const = default;
 };

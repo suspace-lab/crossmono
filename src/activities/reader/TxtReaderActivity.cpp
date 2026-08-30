@@ -20,7 +20,7 @@ namespace {
 constexpr size_t CHUNK_SIZE = 8 * 1024;  // 8KB chunk for reading
 // Cache file magic and version
 constexpr uint32_t CACHE_MAGIC = 0x54585449;  // "TXTI"
-constexpr uint8_t CACHE_VERSION = 3;          // Increment when cache format changes
+constexpr uint8_t CACHE_VERSION = 4;          // Increment when cache format changes
 }  // namespace
 
 bool TxtReaderActivity::loadBook() {
@@ -46,6 +46,7 @@ void TxtReaderActivity::initializeReader(GfxRenderer& renderer) {
   cachedFontId = SETTINGS.getReaderFontId();
   cachedScreenMargin = SETTINGS.screenMargin;
   cachedParagraphAlignment = SETTINGS.paragraphAlignment;
+  cachedRenderOptions = {.boldTextEnabled = SETTINGS.boldTextEnabled != 0};
 
   // Calculate viewport dimensions
   renderer.getOrientedViewableTRBL(&cachedOrientedMarginTop, &cachedOrientedMarginRight, &cachedOrientedMarginBottom,
@@ -142,8 +143,10 @@ bool TxtReaderActivity::loadPageAtOffset(GfxRenderer& renderer, size_t offset, s
   buffer[chunkSize] = '\0';
 
   if (renderer.isSdCardFont(cachedFontId)) {
-    renderer.ensureSdCardFontReady(cachedFontId, reinterpret_cast<const char*>(buffer), /*styleMask=*/0x01);
+    renderer.ensureSdCardFontReady(cachedFontId, reinterpret_cast<const char*>(buffer),
+                                   cachedRenderOptions.boldTextEnabled ? 0x02 : 0x01);
   }
+  const auto bodyStyle = cachedRenderOptions.boldTextEnabled ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
 
   // Parse lines from buffer
   size_t pos = 0;
@@ -176,7 +179,7 @@ bool TxtReaderActivity::loadPageAtOffset(GfxRenderer& renderer, size_t offset, s
         break;
       }
 
-      int lineWidth = renderer.getTextAdvanceX(cachedFontId, line.c_str(), EpdFontFamily::REGULAR);
+      int lineWidth = renderer.getTextAdvanceX(cachedFontId, line.c_str(), bodyStyle);
 
       if (lineWidth <= viewportWidth) {
         outLines.push_back(line);
@@ -187,8 +190,8 @@ bool TxtReaderActivity::loadPageAtOffset(GfxRenderer& renderer, size_t offset, s
 
       // Find break point
       size_t breakPos = line.length();
-      while (breakPos > 0 && renderer.getTextAdvanceX(cachedFontId, line.substr(0, breakPos).c_str(),
-                                                      EpdFontFamily::REGULAR) > viewportWidth) {
+      while (breakPos > 0 &&
+             renderer.getTextAdvanceX(cachedFontId, line.substr(0, breakPos).c_str(), bodyStyle) > viewportWidth) {
         // Try to break at space
         size_t spacePos = line.rfind(' ', breakPos - 1);
         if (spacePos != std::string::npos && spacePos > 0) {
@@ -273,6 +276,7 @@ void TxtReaderActivity::renderBook() {
 void TxtReaderActivity::renderPage(GfxRenderer& renderer) {
   const int lineHeight = renderer.getLineHeight(cachedFontId);
   const int contentWidth = viewportWidth;
+  const auto bodyStyle = cachedRenderOptions.boldTextEnabled ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
 
   // Render text lines with alignment
   auto renderLines = [&]() {
@@ -286,7 +290,7 @@ void TxtReaderActivity::renderPage(GfxRenderer& renderer) {
                           effectiveAlignment == CrossPointSettings::JUSTIFIED)) {
           effectiveAlignment = CrossPointSettings::RIGHT_ALIGN;
         }
-        const int textWidth = renderer.getTextAdvanceX(cachedFontId, line.c_str(), EpdFontFamily::REGULAR);
+        const int textWidth = renderer.getTextAdvanceX(cachedFontId, line.c_str(), bodyStyle);
 
         // Apply text alignment
         switch (effectiveAlignment) {
@@ -305,7 +309,7 @@ void TxtReaderActivity::renderPage(GfxRenderer& renderer) {
             break;
         }
 
-        renderer.drawText(cachedFontId, x, y, line.c_str());
+        renderer.drawText(cachedFontId, x, y, line.c_str(), true, bodyStyle);
       }
       y += lineHeight;
     }
@@ -471,6 +475,13 @@ bool TxtReaderActivity::loadPageIndexCache() {
     return false;
   }
 
+  bool boldText;
+  serialization::readPod(f, boldText);
+  if (boldText != cachedRenderOptions.boldTextEnabled) {
+    LOG_DBG("TRS", "Cache body-bold setting mismatch, rebuilding");
+    return false;
+  }
+
   uint32_t numPages;
   serialization::readPod(f, numPages);
 
@@ -504,6 +515,7 @@ void TxtReaderActivity::savePageIndexCache() const {
   serialization::writePod(f, static_cast<int32_t>(cachedFontId));
   serialization::writePod(f, static_cast<int32_t>(cachedScreenMargin));
   serialization::writePod(f, cachedParagraphAlignment);
+  serialization::writePod(f, cachedRenderOptions.boldTextEnabled);
   serialization::writePod(f, static_cast<uint32_t>(pageOffsets.size()));
 
   for (size_t offset : pageOffsets) {

@@ -241,10 +241,21 @@ bool buildDictionaryHtmlPages(GfxRenderer& renderer, const std::string& definiti
     // Heap-allocated as Section does — the parser object is far too large for
     // a stack local. Null epub is safe: imageRendering=2 suppresses <img>
     // handling, the only path that dereferences it.
+    ReaderRenderSpec renderSpec;
+    renderSpec.fontId = SETTINGS.getReaderFontId();
+    renderSpec.lineCompression = SETTINGS.getReaderLineCompression();
+    renderSpec.extraParagraphSpacing = SETTINGS.extraParagraphSpacing != 0;
+    renderSpec.paragraphAlignment = SETTINGS.paragraphAlignment;
+    renderSpec.viewportWidth = viewportWidth;
+    renderSpec.viewportHeight = viewportHeight;
+    renderSpec.hyphenationEnabled = SETTINGS.hyphenationEnabled != 0;
+    renderSpec.embeddedStyle = false;
+    renderSpec.imageRendering = 2;
+    renderSpec.focusReadingEnabled = SETTINGS.focusReadingEnabled != 0;
+    renderSpec.boldTextEnabled = SETTINGS.boldTextEnabled != 0;
+
     auto parser = makeUniqueNoThrow<ChapterHtmlSlimParser>(
-        nullptr, tmpPath, renderer, SETTINGS.getReaderFontId(), SETTINGS.getReaderLineCompression(),
-        SETTINGS.extraParagraphSpacing, SETTINGS.paragraphAlignment, viewportWidth, viewportHeight,
-        SETTINGS.hyphenationEnabled, SETTINGS.focusReadingEnabled,
+        nullptr, tmpPath, renderer, renderSpec,
         [&pagesOut, &resourceLimitHit, &retainedElements, &limitReason](std::unique_ptr<Page> page, uint16_t, uint16_t,
                                                                         uint32_t) {
           if (resourceLimitHit) return;
@@ -271,7 +282,7 @@ bool buildDictionaryHtmlPages(GfxRenderer& renderer, const std::string& definiti
           retainedElements += pageElements;
           pagesOut.push_back(std::move(page));
         },
-        /*embeddedStyle=*/false, /*contentBase=*/"", /*imageBasePath=*/"", /*imageRendering=*/2);
+        /*contentBase=*/"", /*imageBasePath=*/"");
     if (!parser) {
       LOG_ERR("DHTML", "OOM: ChapterHtmlSlimParser");
     } else {
